@@ -69,7 +69,6 @@ Each row shows whether six frameworks can export the Rust declaration in the lin
 | [borrowing: `&mut self` on an opaque object](cases/borrowing/opaque_mutable_receiver.rs) | 🟩 BUILD | 🟥 REJECT | 🟩 BUILD[^13] | 🟩 BUILD[^2] | ⬜ — | 🟨 BUILD[^14] |
 | [borrowing: borrowed return](cases/borrowing/borrowed_return.rs) | 🟩 BUILD | 🟥 REJECT | 🟨 BUILD[^1] | 🟩 BUILD | 🟩 BUILD | 🟥 REJECT |
 | [borrowing: borrowed record](cases/borrowing/borrowed_record.rs) | 🟩 BUILD | 🟥 REJECT | 🟨 BUILD[^1] | 🟩 BUILD | 🟩 BUILD[^7] | 🟥 REJECT |
-| [borrowing: optional reference](cases/borrowing/optional_reference.rs) | 🟩 BUILD | 🟥 REJECT | 🟨 BUILD[^1] | 🟩 BUILD | 🟩 BUILD | 🟥 REJECT |
 | [borrowing: nested reference](cases/borrowing/nested_reference.rs) | 🟩 BUILD | 🟥 REJECT | 🟨 BUILD[^1] | 🟩 BUILD | 🟥 REJECT | 🟥 REJECT |
 | [borrowing: nested reference with explicit outlives bound](cases/borrowing/nested_reference_named.rs) | 🟩 BUILD | 🟥 REJECT | 🟨 BUILD[^1] | 🟥 REJECT | 🟩 BUILD[^15] | 🟥 REJECT |
 | [borrowing: borrowed halves](cases/borrowing/borrowed_halves.rs) | 🟩 BUILD | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT |
@@ -86,6 +85,7 @@ Each row shows whether six frameworks can export the Rust declaration in the lin
 | [types: pointer sized](cases/types/pointer_sized.rs) | 🟩 BUILD | 🟥 REJECT | 🟩 BUILD | 🟩 BUILD | 🟩 BUILD | 🟩 BUILD |
 | [types: u128](cases/types/u128.rs) | 🟩 BUILD | 🟥 REJECT | 🟩 BUILD | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT |
 | [types: character](cases/types/character.rs) | 🟩 BUILD | 🟥 REJECT | 🟨 BUILD[^1] | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT |
+| [stable niche: `Option<&u32>`](cases/borrowing/optional_reference.rs) | 🟩 BUILD | 🟥 REJECT | 🟨 BUILD[^1] | 🟩 BUILD | 🟩 BUILD | 🟥 REJECT |
 | [stable niche: `Option<NonZeroU8>`](cases/types/niche_nonzero.rs) | 🟩 BUILD | 🟥 REJECT | 🟨 BUILD[^1][^18] | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT |
 | [unstable niche: `Option<bool>`](cases/types/niche_bool.rs) | 🟩 BUILD | 🟨 BUILD[^18] | 🟨 BUILD[^18] | 🟥 REJECT | 🟥 REJECT | 🟨 BUILD[^18] |
 | [types: opaque object](cases/types/opaque_type.rs) | 🟩 BUILD | 🟩 BUILD | 🟩 BUILD | 🟩 BUILD | 🟩 BUILD | 🟩 BUILD |
@@ -144,8 +144,9 @@ This gap between other frameworks and `CO3` is structural and should not be expe
 
 ## Niche optimization
 
-* Tested frameworks don't apply niche optimization even when they support the type.
-* **CO3 aggressively applies niche optimization** for both stable and unstable types.
+Other tested frameworks often **don't apply niche optimization**, or apply it partially, even when they support the type. This problem is further exacerbated by the fact that types are syntactically resolved and can exhibit different behavior depending on the type's spelling.
+
+**CO3 aggressively applies niche optimization** for both stable and unstable types.
 
 ## Foreign writes to non-robust `&mut T`
 
