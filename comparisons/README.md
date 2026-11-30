@@ -99,7 +99,7 @@ Each row shows whether six frameworks can export the Rust declaration in the lin
 | [controls: scalar](cases/controls/control_scalar.rs) | 🟩 BUILD | 🟩 BUILD | 🟩 BUILD | 🟩 BUILD | 🟩 BUILD | 🟩 BUILD |
 | [interior mutability: exclusive cell](cases/interior_mutability/exclusive_cell.rs) | 🟩 BUILD[^16] | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT |
 | [interior mutability: shared cell](cases/interior_mutability/shared_cell.rs) | 🟩 BUILD | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT |
-| [validity: mutable nonzero byte](cases/validity/mutable_nonzero_u8.rs) | 🟩 BUILD[^20] | 🟥 REJECT | 🟨 BUILD[^1] | 🟩 BUILD | 🟥 REJECT | 🟥 REJECT |
+| [validity: mutable bool](cases/validity/mutable_bool.rs) | 🟩 BUILD[^20] | 🟥 REJECT | 🟨 BUILD[^1] | 🟩 BUILD[^24] | 🟩 BUILD[^24] | 🟨 BUILD[^25] |
 | [traits: projected return](cases/traits/projected_return.rs) | 🟩 BUILD | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT | 🟥 REJECT |
 | [traits: call a method on a supplied receiver](cases/traits/trait_object.rs) | 🟥 REJECT | 🟩 BUILD[^21] | 🟩 BUILD | 🟩 BUILD[^22] | 🟩 BUILD[^23] | 🟩 BUILD |
 | [capabilities: async export](cases/capabilities/async_export.rs) | 🟥 REJECT | 🟩 BUILD | 🟥 REJECT | 🟥 REJECT | ⬜ — | 🟩 BUILD |
@@ -113,7 +113,7 @@ Each row shows whether six frameworks can export the Rust declaration in the lin
 [^6]: Diplomat requires `#[diplomat::attr(auto, mut_struct_ref)]` on the record to generate bindings for a mutable borrow.
 [^7]: The safer-ffi derives require an explicit representation for these records. The fixtures use `#[repr(C)]`.
 [^8]: BoltFFI requires the record to implement `Copy`. The fixture uses `#[derive(Clone, Copy)]`.
-[^9]: CO3 requires `#[soft]` to borrow the default-layout record. Callers import the exports with `ffi!` using a separate `#[repr(C)] CallerPoint`. Shared local validation checks reads and, for the mutable export, both fields after two successive calls.
+[^9]: CO3 requires `#[soft]` for default-layout borrows.
 [^10]: UniFFI deserializes a temporary `Point` and lends it to the function.
 [^11]: The framework implicitly adds `#[repr(C)]` to `Point` itself.
 [^12]: BoltFFI exports methods on a data record with `#[boltffi::data(impl)]` on the `impl` block.
@@ -124,10 +124,12 @@ Each row shows whether six frameworks can export the Rust declaration in the lin
 [^17]: CO3 requires `-> move Node` to return this owning record.
 [^18]: The export uses a separate presence tag.
 [^19]: CO3 borrows `#[repr(C)] Packet` in place; default-layout derives succeed, but decoding `&Packet` fails even with `#[soft]`.
-[^20]: Checked imports use `#[soft]` to validate writes before writeback.
+[^20]: Checked `#[soft]` imports accept writes of `0` and `1`, reject `2`, and preserve the original bool on rejection.
 [^21]: UniFFI requires `#[uniffi::export(callback_interface)]` on the trait to accept this boxed callback.
 [^22]: Interoptopus uses a named callback with receiver state for this single-method interface.
 [^23]: safer-ffi requires `#[safer_ffi::derive_ReprC(dyn)]` on the trait used with `VirtualPtr`.
+[^24]: Writing `2` through the input bool is unchecked (intentional UB probe).
+[^25]: BoltFFI passes `&mut bool` by value, so mutation does not reach the caller.
 
 ## Importing existing C interfaces
 
@@ -135,33 +137,52 @@ Each row shows whether six frameworks can export the Rust declaration in the lin
 * No other framework has an equivalent feature. Users can still declare foreign functions in an `unsafe extern "C"` block.
 * Interoptopus supports exporting Rust-to-foreign interface through `plugin!` but still cannot bind arbitrary C symbols.
 
+## Type coverage
+
+* `safer_ffi` and `Interoptopus` don't support `repr(Rust)` types while others try to but do so through syntactic type resolution.
+* **`CO3` supports both stable and unstable types** with full semantic type resolution. Disabling `repr-rust` constrains the API.
+
+A framework with syntactical type resolution can sometimes **compile but produce a different lowered type or conversion behavior**.
+
 ## Syntactic vs semantic type resolution
 
-* CO3 **selects the ABI on the types rustc resolves**, so different spellings like aliases and projections resolve correctly.
-* In every other framework compared here, a **type’s spelling can affect whether the framework accepts it** or how it's lowered.
+* `safer_ffi` and `Interoptopus` seem to always use proper semantic type resolution but fail to support `repr(Rust)` types.
+* In `uniFFI`, `BoltFFi` and `Diplomat`, a **type’s spelling can affect whether the framework accepts it** or how it's lowered.
+* `CO3` **selects the ABI on the types rustc resolves**, so different spellings like resolve correctly even for `repr(Rust)` types.
 
 This gap between other frameworks and `CO3` is structural and should not be expected to be closed any time soon if ever.
 
 ## Niche optimization
 
-Other tested frameworks often **don't apply niche optimization**, or apply it partially, even when they support the type. This problem is further exacerbated by the fact that types are syntactically resolved and can exhibit different behavior depending on the type's spelling.
+`safer_ffi` and `Interoptopus` both seem to support niche optimization for the subset of types they support.
+
+Other tested frameworks often **don't apply niche optimization**, or apply it partially, even when they support the type. For these frameworks this problem is further exacerbated by the fact that types are syntactically resolved and can exhibit different behavior depending on the type's spelling.
 
 **CO3 aggressively applies niche optimization** for both stable and unstable types.
 
 ## Foreign writes to non-robust `&mut T`
 
+Consider this function is exported from Rust to foreign callers:
+
+```rs
+extern "C" fn kita(input: &mut NonZeroU8) {}
+```
+
 * Tested frameworks don't protect against invalid foreign writes even when they support the type.
-* CO3’s checked `#[soft]` **imports validate foreign writes** before updating the Rust value.
+* CO3’s checked **`#[soft]` imports validate foreign writes** before updating the Rust value.
 
 ## Sharing an `&UnsafeCell<T>` across the boundary
 
-* All other tested export frameworks reject `&UnsafeCell<u32>`.
-* **CO3 supports `&UnsafeCell<u32>`** without reading its contents.
+* **CO3 supports references to interior-mutable types like `&UnsafeCell<u32>`** without reading contents.
+* In the absence of full semantic type resolution `safer_ffi` and `Interoptopus` **cannot support this**.
+* Other frameworks can only support it to the extent that syntactical type resolution allows it.
 
 ## Custom DSTs
 
 * All tested frameworks, including `stabby` and `abi_stable`, reject it.
 * **CO3 supports custom DSTs** but currently requiring an explicit repr.
+
+The reasoning is pretty much the same as in the previous section.
 
 ## Async exports and trait objects
 

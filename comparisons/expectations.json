@@ -1176,31 +1176,33 @@
         }
       }
     },
-    "mutable_nonzero_u8": {
-      "path": "cases/validity/mutable_nonzero_u8.rs",
+    "mutable_bool": {
+      "path": "cases/validity/mutable_bool.rs",
       "expected": {
         "co3": {
           "status": "pass",
-          "note": "The caller uses ffi! for the export call and the #[soft] writeback import. Validation checks export mutation, accepts a foreign write of 7, and rejects a write of 0 while preserving the original NonZeroU8."
+          "note": "Checked imports accept writes of 0 and 1, reject 2, and preserve the original bool on rejection."
         },
         "uniffi": {
           "status": "fail",
-          "diagnostic": "the trait bound `NonZero<u8>: LiftRef<UniFfiTag>` is not satisfied"
+          "diagnostic": "types differ in mutability"
         },
         "diplomat": {
           "status": "pass",
-          "hir_diagnostic": "Could not resolve core"
+          "hir_diagnostic": "found &T in input where T isn't a custom type and therefore not opaque"
         },
         "interoptopus": {
-          "status": "pass"
+          "status": "pass",
+          "note": "The exported invalidate_bool passes its input mutable bool to a foreign writer that writes 2 during the borrow. Intentional UB: native execution observes no rejection and byte 2 in caller storage, not defined behavior."
         },
         "safer_ffi": {
-          "status": "fail",
-          "diagnostic": "the trait bound `NonZero<u8>: ReprC` is not satisfied"
+          "status": "pass",
+          "c_symbol": "update",
+          "note": "The exported invalidate_bool passes its input mutable bool to a foreign writer that writes 2 during the borrow. Intentional UB: native execution observes no rejection and byte 2 in caller storage, not defined behavior."
         },
         "boltffi": {
-          "status": "fail",
-          "diagnostic": "cannot find macro `NonZeroU8` in this scope"
+          "status": "pass",
+          "note": "The mutable bool parameter is lowered by value, so mutation does not reach the caller."
         }
       }
     },

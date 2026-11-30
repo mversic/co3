@@ -196,8 +196,8 @@ name = "async_export"
 path = "cases/capabilities/async_export.rs"
 
 [[example]]
-name = "mutable_nonzero_u8"
-path = "cases/validity/mutable_nonzero_u8.rs"
+name = "mutable_bool"
+path = "cases/validity/mutable_bool.rs"
 
 [[example]]
 name = "nonzero_u8_array"
